@@ -142,7 +142,9 @@ class jokulhlaup:
         ''' flux into the lake '''
         self.Qin = 0
         
-        
+        # temporary basin data
+        self.hbasin = np.linspace(0, self.hL, num=100, endpoint=True)
+        self.Vbasin = np.linspace(0, self.VL, num=100, endpoint=True)
         
         
         '''space grid'''
@@ -228,6 +230,9 @@ class jokulhlaup:
         self.hL /= self.param.hL0
         self.VL /= self.param.VL0
         self.NL /= self.param.N0
+
+        self.hbasin /= self.param.hL0
+        self.Vbasin /= self.param.VL0
 
     def redimensionalize(self):
 
@@ -318,6 +323,58 @@ class jokulhlaup:
         self.N[1:] = self.N[0] + vec1
 
 
+    def fullyImplicit(self, method='hybr'):
+        if self.dimensional=='yes':
+            self.nondimensionalize()
+        
+        
+        '''calculate channel height from this'''
+        self.h = self.S**0.5
+        
+        #self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
+        #self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
+        
+        if any(self.hL <= self.h):            
+            print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
+            sys.exit(1)
+
+        # need to temporarily store previous value of the channel area and basin volume for time step equation
+        S_prev = self.S
+        VL_prev = self.VL
+        
+        # use previous values of discharge, effective pressure, and channel area as guesses for
+        # new values
+        QNSV = np.concatenate((self.Q, self.N, self.S, [self.VL]))
+        
+        if method == 'hybr':
+            result = root(self.__solve_fullyImplicit, QNSV, (S_prev, VL_prev), method=method, options={'maxfev':int(1e6), 'xtol':1e-12})
+        
+        elif method == 'lm':
+            result = root(self.__solve_fullyImplicit, QNSV, (S_prev, VL_prev), method=method, options={'maxiter':int(1e6)})#, 'xtol':1e-12})
+    
+        self.Q = result.x[:len(self.s)]
+        self.N = result.x[len(self.s):2*len(self.s)]
+        self.S = result.x[2*len(self.s):3*len(self.s)]
+        self.VL = result.x[-1]
+        
+    def __solve_fullyImplicit(self, QNSV, S_prev, VL_prev):
+
+        self.Q = QNSV[:len(self.s)]
+        self.N = QNSV[len(self.s):2*len(self.s)]
+        self.S = QNSV[2*len(self.s):3*len(self.s)]
+        self.VL = QNSV[-1]
+        
+        self.hL = np.interp(self.VL, self.Vbasin, self.hbasin)
+        
+        resQ = self.__calcQ()
+        resN = self.__calcN()
+        resS = self.__calcS(S_prev)
+        resVL = (self.VL-VL_prev)/self.param.dt - self.Qin + self.Q[0]
+                
+        res = np.concatenate((resQ, resN, resS, [resVL]))
+        #print(res)
+        return(res)        
+
 
     def implicit(self, method='hybr'):
         
@@ -339,7 +396,7 @@ class jokulhlaup:
         self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
         self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
         
-        if any(self.hL <= np.zeros(len(self.h))): #self.h):            
+        if any(self.hL <= self.h):            
             print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
             sys.exit(1)
 
