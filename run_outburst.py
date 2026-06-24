@@ -22,14 +22,16 @@ model = jokulhlaup(s, bed, surface)
 Q0 = []
 QL = []
 
-for j in range(1,100):#10000):
-    print('j: ' + str(j))
+for j in range(1,1000):
+    #print('j: ' + str(j))
     #model.Newton()
     model.implicit()
+    #model.explicit()
     Q0 = np.append(Q0, model.Q[0])
     QL = np.append(QL, model.Q[-1])
     #print(model.Q[0]*model.param.Q0)
     #print(model.hL)
+    #print(model.N[-1])
     
 model.redimensionalize()
 

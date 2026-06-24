@@ -94,7 +94,7 @@ class jokulhlaup:
        surface = glacier surface elevation [m]
        
        L stands for lake
-       R stands for R-channel
+       
        '''
         
         self.constants = constants()
@@ -122,11 +122,9 @@ class jokulhlaup:
         self.S = self.S*self.param.S0
         self.h = (2*self.S/np.pi)**0.5
         
-        
         '''define hydraulic potential'''
         # psi = rho_w*g*sin(phi) - dP_i/ds (2-21 in Kingslake PhD)
         self.psi = self.constants.rho_w*self.constants.g*np.sin(self.slope) - self.constants.rho_i*self.constants.g*np.gradient(self.H, self.s)
-        
         
         '''lake depth and volume'''
         self.hL = self.param.InitialLakeDepthDim                   # BW- some nondimensionalization here
@@ -341,13 +339,15 @@ class jokulhlaup:
         self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
         self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
         
-        if any(self.hL <= self.h):            
+        if any(self.hL <= np.zeros(len(self.h))): #self.h):            
             print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
             sys.exit(1)
 
-        
+        # need to temporarily store previous value of the channel area for time step equation
         S_prev = self.S
         
+        # use previous values of discharge, effective pressure, and channel area as guesses for
+        # new values
         QNS = np.concatenate((self.Q, self.N, self.S))
         
         if method == 'hybr':
@@ -377,6 +377,8 @@ class jokulhlaup:
         
         
     def __calcS(self, S_prev):
+        
+        ''' calculates the residual of the dS/dt equation '''
         resS = (self.S - S_prev)/self.param.dt - (np.abs(self.Q)**3/self.S**(8/3) - self.S*self.N**3)
         
         #rhs = abs(self.Q**3) / (self.S**(8/3)) - self.S * self.N**3 # no need to store this
@@ -417,12 +419,12 @@ class jokulhlaup:
         a = np.zeros(len(self.Q))
         a_right = np.ones(len(self.Q)-1)/(2*self.s[1])
         
-        # use one-sided difference at the boundaries
-        a[0] = -1/self.s[1]
-        a[-1] = 1/self.s[1]
+        # prescribe effective pressure at boundaries (Dirichlet condition)
+        a[0] = 1
+        a[-1] = 1
         
-        a_right[0] = 1/self.s[1]
-        a_left[-1] = -1/self.s[1]
+        a_right[0] = 0
+        a_left[-1] = 0
         
         diagonals = [a_left,a,a_right]
         D = diags(diagonals,[-1,0,1]).toarray() * self.param.delta
