@@ -12,26 +12,39 @@ from matplotlib import pyplot as plt
 
 s = np.linspace(0,10000,500) # coordinate along length of channel [m]
 bed = np.linspace(500,0,500) # bed elevation [m]
-surface = np.linspace(1000,0,500) # surface elevation [m]
+surface = np.linspace(700,200,500) # surface elevation [m]
 
     
 model = jokulhlaup(s, bed, surface)
 
 Q0 = []
 QL = []
+hL = []
+VL = []
 
-for j in range(1,100):
+for j in range(1,5000):
     #print('j: ' + str(j))
     #model.Newton()
     model.fullyImplicit()
     #model.explicit()
     Q0 = np.append(Q0, model.Q[0])
     QL = np.append(QL, model.Q[-1])
+    hL = np.append(hL, model.hL)
+    VL = np.append(VL, model.VL)
     #print(model.Q[0]*model.param.Q0)
     #print(model.hL)
     #print(model.N[-1])
     
+#%%  
 model.redimensionalize()
 
 t = np.linspace(0,model.param.dt*model.param.t0*len(Q0), num=len(Q0))
-plt.plot(t/model.constants.secsDay, QL*model.param.Q0)
+Q0 = Q0*model.param.Q0
+VL = VL*model.param.VL0
+
+volumeLost = np.trapezoid(Q0,t) # volume doesn't match amount lost!!!
+print(volumeLost)
+print(VL[-1]-VL[0])
+plt.plot(t/model.constants.secsDay, Q0*model.constants.m3_to_ft3)
+plt.xlabel('Time [d]')
+plt.ylabel('Discharge [cfs]')

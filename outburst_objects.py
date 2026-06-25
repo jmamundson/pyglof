@@ -20,6 +20,7 @@ class constants:
         self.L       = 3.3e+5    # latent heat of fusion of water [J kg^-1]
         self.K       = 10**(-24) # ice flow constant
         self.secsDay = 86400.
+        self.m3_to_ft3 = 35.3147 # cubic ft per m^3 
         
 #constant = constants()
 
@@ -28,10 +29,9 @@ class parameters:
         
         self.constants = constants()
         
-        self.a = 8             # this is the basic hydraulic gradient (psi) parameter, when a>1, psi < 0 at the lake, larger a --> more -ve at lake and region of -ve psi extends downglacier see 
-        self.b = 20
-        self.InitialSGuess = 0.01
-        self.InitialLakeDepthDim = 300
+        self.InitialSGuess = 0.001 # initial cross-sectional area [m^2]; best place for this?
+        self.InitialLakeDepth = 180 # initial basin depth [m]; best place for this?
+        self.InitialLakeVolume = 6e7 # initial basin volume [m^3]; best place for this?
         
         '''friction'''
         self.ni                  = 0.0600 # roughness of ice wall   [m^-1/3 s]
@@ -43,39 +43,32 @@ class parameters:
         self.n                   = 3      # glens flow law exponent
         
         '''lake geometry'''
-        self.hLi                 = 500    # lake reference depth.   see eqn. 2.34, Kingslake(2013)
-        self.VLi                 = 5e+08  # lake reference volume 
-        self.pL                  = 1      # lake shape parameter
-        self.IceDamHeight        = 500
-
+        
         '''dimension scales'''
         self.s0   = 10000  # length scale [m]
         self.Q0  = 1500   # discharge scale
         self.h0   = 100    # glacier height change scale derived from ML data in the regression in 'SurfaceProfileRegression.m'
-        self.hL0  = self.IceDamHeight * self.constants.rho_i / self.constants.rho_w 
-        self.VL0  = (self.hL0 / self.hLi)**self.pL * self.VLi
+        self.hL0  = self.InitialLakeDepth 
+        self.VL0  = self.InitialLakeVolume 
         self.psi0 = self.constants.rho_w * self.constants.g * self.h0 / self.s0
         self.S0  = (self.f * self.constants.rho_w * self.constants.g * self.Q0**2 / self.psi0)**(3/8) # area of channel scale [m^2]
-        self.m0   = self.psi0 * self.Q0 / self.constants.L   
+        self.m0   = self.psi0 * self.Q0 / self.constants.L               # melting of walls scale
         self.t0   = self.constants.rho_i * self.S0 / self.m0     # time scale [s]
         self.N0   = (self.constants.K * self.t0)**(-1/3)                          # effective pressure scale [NR m^-2]
         self.h0  = (2 * self.S0 / np.pi)**0.5                                                 # channel roof height scale [m]
-        self.hw0  = (2 * self.S0 / np.pi)**0.5                                                 # water in channel depth scale [m]
-        self.A0   = (np.pi / 2) * self.h0**2                                                   # Area of flow scale [m^2]
-        self.P0   = self.h0 * (np.pi + 2)                                                      # wetted perimiter scale [m]
-        self.m0   = self.psi0 * self.Q0 / self.constants.L                                         # melting of walls scale
-        self.n0   = (2+4/np.pi)**(-2/3) * self.h0**(1/6) * (self.Slope/(2*self.constants.g))**0.5  # roughness scale [m^-1/3 s]
-        self.Qin0 = self.Q0 # lake input scale the same as discharge scale.
-
+        #self.hw0  = (2 * self.S0 / np.pi)**0.5                                                 # water in channel depth scale [m]
+        #self.A0   = (np.pi / 2) * self.h0**2                                                   # Area of flow scale [m^2]
+        #self.P0   = self.h0 * (np.pi + 2)                                                      # wetted perimiter scale [m]
+        #self.n0   = (2+4/np.pi)**(-2/3) * self.h0**(1/6) * (self.Slope/(2*self.constants.g))**0.5  # roughness scale [m^-1/3 s]
+        
         '''dimensionless parameters'''
         self.epsilonR = self.s0 * self.psi0 / self.constants.rho_i / self.constants.L
-        self.lambd    = self.t0 * self.hLi**self.pL * self.Q0 / (self.pL * self.VLi * self.hL0**self.pL)
         self.delta    = self.N0 / (self.s0 * self.psi0)
         self.beta     = self.constants.rho_w * self.constants.g * self.hL0 / self.N0
         self.r        = self.constants.rho_i / self.constants.rho_w
 
         '''time'''
-        self.dt = 0.01    # time step default 0.01
+        self.dt = 0.01    # time step default 0.01 [dimensionless time]; to do: hard-code to 15 minutes
         self.T = 500    # dimensionless simulation time default 500
         
         '''set up dimensionless space grid'''
@@ -127,12 +120,12 @@ class jokulhlaup:
         self.psi = self.constants.rho_w*self.constants.g*np.sin(self.slope) - self.constants.rho_i*self.constants.g*np.gradient(self.H, self.s)
         
         '''lake depth and volume'''
-        self.hL = self.param.InitialLakeDepthDim                   # BW- some nondimensionalization here
-        self.VL = self.param.VLi * (self.hL / self.param.hLi)**self.param.pL
+        self.hL = self.param.InitialLakeDepth                  # BW- some nondimensionalization here
+        self.VL = self.param.InitialLakeVolume
         
         ''' initial effective pressure in the channel '''
         # effective pressure at the lake, N = rho_i*g*H - rho_w*g*hL
-        self.NL = self.constants.rho_i*self.constants.g*self.param.IceDamHeight - self.constants.rho_w*self.constants.g*self.hL
+        self.NL = self.constants.rho_i*self.constants.g*self.H[0] - self.constants.rho_w*self.constants.g*self.hL
         self.Nterm = 0 # effective pressure at the terminus
         self.N = np.linspace(self.NL, self.Nterm, nGridPts)
         
@@ -146,73 +139,9 @@ class jokulhlaup:
         self.hbasin = np.linspace(0, self.hL, num=100, endpoint=True)
         self.Vbasin = np.linspace(0, self.VL, num=100, endpoint=True)
         
+        self.hL = 100
+        self.VL = np.interp(self.hL, self.hbasin, self.Vbasin)
         
-        '''space grid'''
-        #self.s = np.arange(0,self.param.S_end, self.param.ds)                       # space vector
-        #self.s = np.linspace(0, 1, 100) # dimensionless space
-        
-        #self.Ls = len(self.s)                                     # number of space steps
-        
-        '''array preallocation'''
-        # self.hLSamp     = np.zeros(len(self.TSamp))            # array for sampling values of lake depth [m]
-        # self.VLSamp     = np.zeros(len(self.TSamp))
-        # self.hrLakeSamp = np.zeros(len(self.TSamp))            # array for sampling values of channel roof height [m]
-        # self.xTposSamp  = np.zeros(len(self.TSamp))            # array for sampling values of transition position [x0] [m]
-        # self.QRLakeSamp = np.zeros(len(self.TSamp))            # array for sampling values of the discharge at the lake [Q0]
-        # self.QRendSamp  = np.zeros(len(self.TSamp))            # array for sampling values of the discharge at the end of the tunnel [Q0]
-        # self.meanNRSamp = np.zeros(len(self.TSamp))            # array for sampling mean values of NR
-        # self.ubSamp = np.full(len(self.TSamp),self.Ls, np.nan) # array for sampling values of the sliding velocity profile
-        # self.QRSamp = np.full(len(self.TSamp),self.Ls, np.nan) # array for sampling values of the channel discharge profile
-        # self.SRSamp = np.full(len(self.TSamp),self.Ls, np.nan) # array for sampling values of the channel area profile
-
-        #'''Lake variables'''
-        #self.hL = 0                                 # lake level [m] # BW - possibly redundant
-        #self.VL = 0                                 # lake volume
-
-        '''R Channel variables'''
-        #self.hr = np.zeros(self.Ls)                           # channel roof height [m]
-        #self.SR = np.zeros(self.Ls)                           # channel cross-section
-        #self.NR = np.zeros(self.Ls)                           # channel effective pressure
-        #self.QR = np.zeros(self.Ls)                           # discharge in channel  [m^3 s^-1]
-
-        #self.hb = np.zeros(self.Ls)                           # glacier bed profile [m]
-        #self.hs = np.zeros(self.Ls)                           # glacier surface profile [m]
-        #self.H = np.zeros(self.Ls)
-        
-        '''Boundary condition on N at termius (top boundary condition is supplied by the lake level.'''
-        # self.NbottomVariable = np.zeros(len(self.t))
-        
-        '''define hydraulic potential'''
-        # psi = rho_w*g*sin(phi) - dP_i/ds (2-21 in Kingslake PhD)
-        
-        #self.constant.rho_w*self.constant.g*np.sin() - self.constant.rho_i*self.constant.g*np.gradient(self.H, self.s)
-        
-        #self.psi = 1 - self.param.a * np.exp(-self.param.b * self.s)                    # idealised hydraulic gradient
-
-        '''initial conditions'''
-        #self.SR_temp = np.ones(self.Ls) * self.param.InitialSGuess
-        #self.hL = self.param.InitialLakeDepthDim / self.param.hL0                   # BW- some nondimensionalization here
-        #self.VL = self.param.VLi * (self.hL / self.hLi)**self.param.pL
-        
-        #self.NL = self.param.beta * (1-self.hL)
-        #self.Nbottom = 0 # BW - should this be defined elsewhere? how static is it?
-        
-        #'''define N at top end'''
-        # self.NR[0] = self.NL                # define N at top end
-        # self.NR[-1] = self.Nbottom          # define the end boundary condition on NR which will not change  # BW - that index is already 0 unless Nbottom is defined as something else sometimes
-        
-        #'''Use a made up function to define a smooth NR profile which matchs these'''
-        #'''two end conditions'''
-        # self.NR_temp = -self.s * self.NR[0] # BW - NR[0] is the same as NL
-
-        # self.QR_temp = self.SR_temp**(4/3)
-        
-#        if method=='finite':
-            
-#        self.QR = self.QR_temp # BW - should these be defined here or in the finite function
-#        self.NR = self.NR_temp
-#        self.SR = self.SR_temp
-
     def nondimensionalize(self):
         
         self.dimensional = 'no'
@@ -253,35 +182,9 @@ class jokulhlaup:
         self.VL *= self.param.VL0
         self.NL *= self.param.N0
     
-    # MAYBE NOT NEEDED?
-    # def finite(self):
-        
-    #     ''' put into main loop or init'''
-    #     '''S at far end of channel fixes Q there'''
-    #     self.QR_temp[-1] = ((self.SR_temp[-1]**(8/3)) * self.psi[-1])**0.5
-        
-    #     '''fixes Q for the whole channel'''
-    #     self.QR_temp = self.QR_temp[-1] - self.MR[0] * (1 - self.s / self.param.S_end)
-
-    #     for k in range(self.Ls-1):
-    #         self.NR_temp[k+1] = self.NR_temp[k] + self.param.ds * (self.QR_temp[k] * abs(self.QR_temp[k]) / (self.SR_temp[k]**(8/3)) - self.psi[k])
-
-    #     self.QR = self.QR_temp
-    #     self.NR = self.NR_temp
-    #     self.SR = self.SR_temp
-        
-   
-    #     QR_temp = SR**(4/3)
-
-    #     QR_temp[-1] = ((SR_temp[-1]**(8/3)) * self.psi[-1])**0.5 # BW-double check indexing, 252
-        
-    #     '''fixes Q for the whole channel'''
-    #     QR_temp = QR_temp[-1] - M * (1 - s / S_end)
-
-    #             for k in range(Ls-1):
-    #                 NR_temp[k+1] = NR_temp[k] + ds * (QR_temp[k] * abs(QR_temp[k]) / (SR_temp[0,k]**(8/3)) - psi[k]) # BW-correct the indexing, 257
-                
-        
+        self.hbasin *= self.param.hL0
+        self.Vbasin *= self.param.VL0
+    
         
     def Newton(self):
         
@@ -300,8 +203,8 @@ class jokulhlaup:
         '''calculate channel height from this'''
         self.h = self.S**0.5
         
-        self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
-        self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
+        self.VL += (self.param.Q0*self.param.t0/self.param.VL0)*(self.Qin-self.Q[0])*self.param.dt
+        self.hL = np.interp(self.VL, self.Vbasin, self.hbasin)
         
         if any(self.hL <= self.h):            
             print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
@@ -331,10 +234,11 @@ class jokulhlaup:
         '''calculate channel height from this'''
         self.h = self.S**0.5
         
-        #self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
-        #self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
+        h = (2*(self.S*self.param.S0)/np.pi)**0.5
         
-        if any(self.hL <= self.h):            
+        
+        #if any(self.hL <= self.h): # check whether this is correct!!!
+        if any(self.hL*self.param.hL0 <= h):            
             print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
             sys.exit(1)
 
@@ -369,7 +273,7 @@ class jokulhlaup:
         resQ = self.__calcQ()
         resN = self.__calcN()
         resS = self.__calcS(S_prev)
-        resVL = (self.VL-VL_prev)/self.param.dt - self.Qin + self.Q[0]
+        resVL = (self.VL-VL_prev)/self.param.dt - (self.param.Q0*self.param.t0/self.param.VL0)*(self.Qin - self.Q[0])
                 
         res = np.concatenate((resQ, resN, resS, [resVL]))
         #print(res)
@@ -393,8 +297,8 @@ class jokulhlaup:
         '''calculate channel height from this'''
         self.h = self.S**0.5
         
-        self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
-        self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
+        self.VL += (self.param.Q0*self.param.t0/self.param.VL0)*(self.Qin-self.Q[0])*self.param.dt
+        self.hL = np.interp(self.VL, self.Vbasin, self.hbasin)
         
         if any(self.hL <= self.h):            
             print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
@@ -516,8 +420,9 @@ class jokulhlaup:
         #calculate channel height from this
         self.h = self.S**0.5
         
-        self.hL = max(0,self.hL + self.param.dt * self.param.lambd / self.hL**(self.param.pL - 1) * (self.Qin - self.Q[0] )) # BW - need i properly defined
-        self.VL = self.param.VLi / self.param.VL0 * (self.param.hL0 * self.hL / self.param.hLi)**self.param.pL
+        self.VL += (self.param.Q0*self.param.t0/self.param.VL0)*(self.Qin-self.Q[0])*self.param.dt
+        
+        self.hL = np.interp(self.VL, self.Vbasin, self.hbasin)
         
         if any(self.hL <= self.h):            
             print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
