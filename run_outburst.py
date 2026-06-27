@@ -6,7 +6,7 @@ Created on Thu Jun 18 09:19:15 2026
 @author: jason
 """
 
-from outburst_objects import jokulhlaup
+from pyglof import jokulhlaup
 import numpy as np
 from matplotlib import pyplot as plt
 
@@ -22,8 +22,8 @@ QL = []
 hL = []
 VL = []
 
-for j in range(1,5000):
-    #print('j: ' + str(j))
+for j in range(1,100):
+    print('Time elapsed: ' + '{:03.1f}'.format(j*model.param.dt*model.param.t0/3600) + ' hrs')
     #model.Newton()
     model.fullyImplicit()
     #model.explicit()
@@ -42,9 +42,9 @@ t = np.linspace(0,model.param.dt*model.param.t0*len(Q0), num=len(Q0))
 Q0 = Q0*model.param.Q0
 VL = VL*model.param.VL0
 
-volumeLost = np.trapezoid(Q0,t) # volume doesn't match amount lost!!!
-print(volumeLost)
-print(VL[-1]-VL[0])
+#volumeLost = np.trapezoid(Q0,t) # volume doesn't match amount lost!!!
+#print(volumeLost)
+#print(VL[-1]-VL[0])
 plt.plot(t/model.constants.secsDay, Q0*model.constants.m3_to_ft3)
 plt.xlabel('Time [d]')
 plt.ylabel('Discharge [cfs]')

@@ -11,40 +11,47 @@ import sys
 from scipy.optimize import root
 from scipy.sparse import diags
 
+#%%
 
 class constants:
+    '''
+    Global constants that should never need to be changed.
+    '''
+    
     def __init__(self):
-        self.g       = 10        # acceleration due to gravity
+        self.g       = 9.81      # acceleration due to gravity [m s^-2]
         self.rho_i   = 900       # density of water [kg m^-3]
         self.rho_w   = 1000      # density of ice [kg m^-3]
         self.L       = 3.3e+5    # latent heat of fusion of water [J kg^-1]
-        self.K       = 10**(-24) # ice flow constant
+        
         self.secsDay = 86400.
         self.m3_to_ft3 = 35.3147 # cubic ft per m^3 
-        
-#constant = constants()
+        self.m3_to_acrefeet = 0.000810714 # acre-feet per m^3
 
 class parameters:
+    '''
+    Model parameters for and scaling parameters for non-dimensionalizing the equations.
+    '''
+    
     def __init__(self):
         
         self.constants = constants()
         
-        self.InitialSGuess = 0.001 # initial cross-sectional area [m^2]; best place for this?
-        self.InitialLakeDepth = 180 # initial basin depth [m]; best place for this?
-        self.InitialLakeVolume = 6e7 # initial basin volume [m^3]; best place for this?
+        self.InitialSGuess = 0.001      # initial cross-sectional area [m^2]; best place for this?
+        self.InitialLakeDepth = 180     # initial basin depth [m]; best place for this?
+        self.InitialLakeVolume = 6e7    # initial basin volume [m^3]; best place for this?
         
-        '''friction'''
-        self.ni                  = 0.0600 # roughness of ice wall   [m^-1/3 s]
-        self.nb                  = 0.1629 # roughness of bed material   [m^-1/3 s]
+        # friction parameters
+        self.ni                  = 0.0600       # roughness of ice wall   [m^-1/3 s]
+        self.nb                  = 0.1629       # roughness of bed material   [m^-1/3 s]
         self.n_full = self.ni * 0.611 + (1 - 0.611) * self.nb # roughness of channel when full  [m^-1/3 s]
-        self.f = 6.6 * self.n_full**2     # friction factor from Fowler(1999) when channel is full See page 80 of book 6 of notes
+        self.f = 6.6 * self.n_full**2           # friction factor from Fowler(1999) when channel is full See page 80 of book 6 of notes
  
         self.Slope = 0.01 # not actual slope, just using for scaling...
-        self.n                   = 3      # glens flow law exponent
+        self.n = 3      # glens flow law exponent
+        self.A       = 2.4e-24   # ice flow parameter [s^-1 Pa^-3]
         
-        '''lake geometry'''
-        
-        '''dimension scales'''
+        # scaling parameters
         self.s0   = 10000  # length scale [m]
         self.Q0  = 1500   # discharge scale
         self.h0   = 100    # glacier height change scale derived from ML data in the regression in 'SurfaceProfileRegression.m'
@@ -54,41 +61,38 @@ class parameters:
         self.S0  = (self.f * self.constants.rho_w * self.constants.g * self.Q0**2 / self.psi0)**(3/8) # area of channel scale [m^2]
         self.m0   = self.psi0 * self.Q0 / self.constants.L               # melting of walls scale
         self.t0   = self.constants.rho_i * self.S0 / self.m0     # time scale [s]
-        self.N0   = (self.constants.K * self.t0)**(-1/3)                          # effective pressure scale [NR m^-2]
+        self.N0   = (self.A * self.t0)**(-1/3)                          # effective pressure scale [NR m^-2]
         self.h0  = (2 * self.S0 / np.pi)**0.5                                                 # channel roof height scale [m]
+       
         #self.hw0  = (2 * self.S0 / np.pi)**0.5                                                 # water in channel depth scale [m]
         #self.A0   = (np.pi / 2) * self.h0**2                                                   # Area of flow scale [m^2]
         #self.P0   = self.h0 * (np.pi + 2)                                                      # wetted perimiter scale [m]
         #self.n0   = (2+4/np.pi)**(-2/3) * self.h0**(1/6) * (self.Slope/(2*self.constants.g))**0.5  # roughness scale [m^-1/3 s]
         
-        '''dimensionless parameters'''
+        # dimensionless parameters
         self.epsilonR = self.s0 * self.psi0 / self.constants.rho_i / self.constants.L
         self.delta    = self.N0 / (self.s0 * self.psi0)
         self.beta     = self.constants.rho_w * self.constants.g * self.hL0 / self.N0
         self.r        = self.constants.rho_i / self.constants.rho_w
 
-        '''time'''
-        self.dt = 0.01    # time step default 0.01 [dimensionless time]; to do: hard-code to 15 minutes
-        self.T = 500    # dimensionless simulation time default 500
+        # time
+        #self.dt = 0.01    # time step default 0.01 [dimensionless time]; to do: hard-code to 15 minutes
         
-        '''set up dimensionless space grid'''
-        # self.S_end = 1
-        # self.ds = 0.01                                       # space step    usually 0.01
+        self.dt = 3600/self.t0   # dimensionless time step, equivalent to 1 hour
+        
 
-
-# param = parameters()
 
 class jokulhlaup:
     def __init__(self, s, bed, surface):
         
         '''
-       s = distance along channel, starting at 0 [m]
-       bed = elevation of channel [m]
-       surface = glacier surface elevation [m]
+        s = distance along channel, starting at 0 [m]
+        bed = elevation of channel [m]
+        surface = glacier surface elevation [m]
        
-       L stands for lake
+        L stands for lake
        
-       '''
+        '''
         
         self.constants = constants()
         self.param = parameters()
@@ -139,8 +143,12 @@ class jokulhlaup:
         self.hbasin = np.linspace(0, self.hL, num=100, endpoint=True)
         self.Vbasin = np.linspace(0, self.VL, num=100, endpoint=True)
         
-        self.hL = 100
-        self.VL = np.interp(self.hL, self.hbasin, self.Vbasin)
+        
+        
+        
+        
+        #self.hL = 100
+        #self.VL = np.interp(self.hL, self.hbasin, self.Vbasin)
         
     def nondimensionalize(self):
         
