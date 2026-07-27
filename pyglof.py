@@ -49,20 +49,36 @@ class parameters:
  
         self.Slope = 0.01 # not actual slope, just using for scaling...
         self.n = 3      # glens flow law exponent
-        self.A       = 2.4e-24   # ice flow parameter [s^-1 Pa^-3]
+        self.A = 2.4e-24   # ice flow parameter [s^-1 Pa^-3]
+        self.K = 2/(self.n*self.A)**self.n # see equation (2-2) in Kingslake thesis
         
-        # scaling parameters
+        # SCALING PARAMETERS
         self.s0   = 10000  # length scale [m]
         self.Q0  = 1500   # discharge scale
         self.h0   = 100    # glacier height change scale derived from ML data in the regression in 'SurfaceProfileRegression.m'
         self.hL0  = self.InitialLakeDepth 
         self.VL0  = self.InitialLakeVolume 
-        self.psi0 = self.constants.rho_w * self.constants.g * self.h0 / self.s0
+        
+        # basic hydraulic gradient scale (based on definition of psi) ***
+        self.psi0 = self.constants.rho_w * self.constants.g * self.h0 / self.s0 # ***
+        
+        # cross-sectional area scale ***
         self.S0  = (self.f * self.constants.rho_w * self.constants.g * self.Q0**2 / self.psi0)**(3/8) # area of channel scale [m^2]
-        self.m0   = self.psi0 * self.Q0 / self.constants.L               # melting of walls scale
-        self.t0   = self.constants.rho_i * self.S0 / self.m0     # time scale [s]
-        self.N0   = (self.A * self.t0)**(-1/3)                          # effective pressure scale [NR m^-2]
-        self.h0  = (2 * self.S0 / np.pi)**0.5                                                 # channel roof height scale [m]
+        
+        # supply term scale ***
+        self.M0 = self.Q0/self.s0
+        
+        # melting of walls scale ***
+        self.m0   = self.psi0 * self.Q0 / self.constants.L            
+        
+        # time scale ***
+        self.t0   = self.constants.rho_i * self.S0 / self.m0
+        
+        # effective pressure scale !!! should this be self.K instead of self.A???
+        self.N0   = (self.A * self.t0)**(-1/3)                         # effective pressure scale [NR m^-2]
+        
+        # channel roof height scale ***
+        self.h0  = (2 * self.S0 / np.pi)**0.5                           # channel roof height scale [m]
        
         #self.hw0  = (2 * self.S0 / np.pi)**0.5                                                 # water in channel depth scale [m]
         #self.A0   = (np.pi / 2) * self.h0**2                                                   # Area of flow scale [m^2]
@@ -70,10 +86,10 @@ class parameters:
         #self.n0   = (2+4/np.pi)**(-2/3) * self.h0**(1/6) * (self.Slope/(2*self.constants.g))**0.5  # roughness scale [m^-1/3 s]
         
         # dimensionless parameters
-        self.epsilonR = self.s0 * self.psi0 / self.constants.rho_i / self.constants.L
-        self.delta    = self.N0 / (self.s0 * self.psi0)
-        self.beta     = self.constants.rho_w * self.constants.g * self.hL0 / self.N0
-        self.r        = self.constants.rho_i / self.constants.rho_w
+        self.epsilonR = self.m0 * self.s0 / (self.constants.rho_i * self.Q0) # ***
+        self.delta    = self.N0 / (self.s0 * self.psi0) # ***
+        self.beta     = self.constants.rho_w * self.constants.g * self.hL0 / self.N0 # ***
+        self.r        = self.constants.rho_i / self.constants.rho_w  # * density ratio
 
         # time
         #self.dt = 0.01    # time step default 0.01 [dimensionless time]; to do: hard-code to 15 minutes
@@ -134,7 +150,7 @@ class jokulhlaup:
         self.N = np.linspace(self.NL, self.Nterm, nGridPts)
         
         ''' flux into the channel from the sides '''
-        self.M = 0.0005
+        self.M = 0.0005 # currently dimensionless
         
         ''' flux into the lake '''
         self.Qin = 0
