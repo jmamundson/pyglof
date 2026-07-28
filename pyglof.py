@@ -122,14 +122,14 @@ class jokulhlaup:
         
         self.slope = np.arctan(-np.gradient(self.bed, self.s))
         
-        # dimensionless area
+        # dimensional area
         self.S = np.ones(nGridPts)*self.param.InitialSGuess # channel area [m^2]; but is initial S guess dimensionless???
         
         ''' initial discharge '''
-        self.Q = self.param.Q0*self.S**(4/3)
+        self.Q = self.param.Q0*(self.S/self.param.S0)**(4/3)
         
-        # dimensional area
-        self.S = self.S*self.param.S0
+        # # dimensional area
+        # self.S = self.S*self.param.S0
         
         # dimensional channel height
         self.h = (2*self.S/np.pi)**0.5
@@ -338,7 +338,53 @@ class jokulhlaup:
     
     
     
-    
+    def explicit(self, method='hybr'):
+            
+            if self.dimensional=='yes':
+                self.nondimensionalize()
+            
+            #update the R channel cross-sectional area
+            rhs = abs(self.Q**3) / (self.S**(8/3)) - self.S * self.N**3 # no need to store this
+            self.S = self.S + self.param.dt * rhs
+            
+            if any(self.S<=0):
+                print('Cross-sectional area has gone to zero - reducing the time step or increasing the lake input Qin can help to prevent this.')
+                
+            #calculate channel height from this
+            self.h = self.S**0.5
+            
+            self.VL += (self.param.Q0*self.param.t0/self.param.VL0)*(self.Qin-self.Q[0])*self.param.dt
+            
+            self.hL = np.interp(self.VL, self.Vbasin, self.hbasin)
+            
+            if any(self.hL <= self.h):            
+                print('Lake level dropped below the height of the channel roof! - This version of the model cannot deal with this. A later version described in Ch. 6 of Kingslake (2013) [thesis] implements an open-channel model to simulate what happens when the lake level drops below the level of the channel roof. ')
+                sys.exit(1)
+
+            
+            
+            # QN = np.concatenate((self.Q, self.N))
+            
+            # if method == 'hybr':
+            #     result = root(self.__solve_explicit, QN, method=method, options={'maxfev':int(1e6)})#, 'xtol':1e-12})
+            
+            # elif method == 'lm':
+            #     result = root(self.__solve_explicit, QN, method=method, options={'maxiter':int(1e6)})#, 'xtol':1e-12})
+        
+            # self.Q = result.x[:len(self.s)]
+            # self.N = result.x[len(self.s):]
+        
+            
+    def __solve_explicit(self, QN):    
+            
+        self.Q = QN[:len(self.s)]
+        self.N = QN[len(self.s):]
+        
+        resQ = self.__calcQ()
+        resN = self.__calcN()
+        
+        res = np.concatenate((resQ, resN))
+        return(res)
     
     
     

@@ -25,16 +25,29 @@ VL = []
 for j in range(1,10):
     print('Time elapsed: ' + '{:03.1f}'.format(j*model.param.dt*model.param.t0/3600) + ' hrs')
     #model.Newton()
-    model.fullyImplicit()
-    #model.explicit()
-    Q0 = np.append(Q0, model.Q[0])
-    QL = np.append(QL, model.Q[-1])
-    hL = np.append(hL, model.hL)
-    VL = np.append(VL, model.VL)
+    model.explicit()
+    #model.fullyImplicit()
+    # Q0 = np.append(Q0, model.Q[0])
+    # QL = np.append(QL, model.Q[-1])
+    # hL = np.append(hL, model.hL)
+    # VL = np.append(VL, model.VL)
     #print(model.Q[0]*model.param.Q0)
     #print(model.hL)
     #print(model.N[-1])
     
+model.redimensionalize()
+plt.subplot(311)
+plt.plot(model.s, model.Q,'.')
+plt.title('discharge')
+
+plt.subplot(312)
+plt.plot(model.s, model.S,'.')
+plt.title('area')
+
+plt.subplot(313)
+plt.plot(model.s, model.N,'.')
+plt.title('effective pressure')
+
 #%%  
 model.redimensionalize()
 
