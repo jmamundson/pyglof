@@ -12,7 +12,7 @@ from matplotlib import pyplot as plt
 
 s = np.linspace(0,10000,500) # coordinate along length of channel [m]
 bed = np.linspace(500,0,500) # bed elevation [m]
-surface = np.linspace(700,200,500) # surface elevation [m]
+surface = np.linspace(700,0,500) # surface elevation [m]
 
     
 model = jokulhlaup(s, bed, surface)
@@ -22,7 +22,7 @@ QL = []
 hL = []
 VL = []
 
-for j in range(1,100):
+for j in range(1,10):
     print('Time elapsed: ' + '{:03.1f}'.format(j*model.param.dt*model.param.t0/3600) + ' hrs')
     #model.Newton()
     model.fullyImplicit()
