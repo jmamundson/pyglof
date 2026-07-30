@@ -38,10 +38,10 @@ class parameters:
         
         self.constants = constants()
         
-        self.InitialSGuess = 0.01      # initial cross-sectional area [m^2]
+        self.InitialSGuess = 1      # initial cross-sectional area [m^2]
         
         # basin geometry; later fix this to use actual geometry
-        self.InitialLakeDepth = 160     # initial basin depth [m]; best place for this?
+        self.InitialLakeDepth = 180     # initial basin depth [m]; best place for this?
         self.InitialLakeVolume = 6e7    # initial basin volume [m^3]; best place for this?
         
         # friction parameters
@@ -52,11 +52,11 @@ class parameters:
  
         self.n = 3      # glens flow law exponent
         self.A = 2.4e-24   # ice flow parameter [s^-1 Pa^-3]
-        self.K = 2/(self.n*self.A)**self.n # see equation (2-2) in Kingslake thesis
+        self.K = 2*self.A*self.n**-self.n #(self.n*self.A)**self.n # see equation (2-2) in Kingslake thesis
         
         # SCALING PARAMETERS
         self.s0   = 10000  # length scale [m]
-        self.Q0  =  1500   # discharge scale [m^3/s]
+        self.Q0  =  2000   # discharge scale [m^3/s]
         self.H0   = 200    # glacier height [m]
 
         self.VL0  = self.InitialLakeVolume # hard wire this later !!!
@@ -78,7 +78,7 @@ class parameters:
         
         # effective pressure scale 
         #self.N0   = (self.K * self.t0)**(-1/3)
-        self.N0   = (self.A * self.t0)**(-1/3)
+        self.N0   = (self.K * self.t0)**(-1/3)
         
         
         # channel roof height scale
@@ -91,7 +91,7 @@ class parameters:
         self.r = self.constants.rho_i / self.constants.rho_w  # density ratio
         self.lamb = self.Q0 * self.t0 / self.VL0
         
-        self.dt = 12*3600/self.t0   # dimensionless time step, equivalent to 1 hour
+        self.dt = 3600/self.t0   # dimensionless time step, equivalent to 1 hour
         
 
 
@@ -123,10 +123,11 @@ class jokulhlaup:
         self.slope = np.arctan(-np.gradient(self.bed, self.s))
         
         # dimensional area
-        self.S = np.ones(nGridPts)*self.param.InitialSGuess # channel area [m^2]; but is initial S guess dimensionless???
+        self.S = np.ones(nGridPts)*self.param.InitialSGuess # channel area [m^2]
         
         ''' initial discharge '''
-        self.Q = self.param.Q0*(self.S/self.param.S0)**(4/3)
+        #self.Q = self.param.Q0*(self.S/self.param.S0)**(4/3) # CHECK THIS FOR POTENTIAL PROBLEMS
+        self.Q = 5*np.ones(len(self.s)) #2000*(self.S/self.param.S0)**(4/3) # CHECK THIS FOR POTENTIAL PROBLEMS
         
         # # dimensional area
         # self.S = self.S*self.param.S0
@@ -166,49 +167,53 @@ class jokulhlaup:
         
     def nondimensionalize(self):
         
-        self.dimensional = 'no'
+        if self.dimensional == 'yes':
         
-        self.S /= self.param.S0
-        self.N /= self.param.N0
-        self.Q /= self.param.Q0
-        self.M /= self.param.M0
-        self.psi /= self.param.psi0
-        self.h /= self.param.h0
-        
-        self.s /= self.param.s0
-        self.Qin /= self.param.Q0
-        
-        self.hL /= self.param.H0
-        self.VL /= self.param.VL0
-        self.NL /= self.param.N0
-
-        self.hbasin /= self.param.H0
-        self.Vbasin /= self.param.VL0
-        
-        self.H /= self.param.H0
+            self.dimensional = 'no'
+            
+            self.S /= self.param.S0
+            self.N /= self.param.N0
+            self.Q /= self.param.Q0
+            self.M /= self.param.M0
+            self.psi /= self.param.psi0
+            self.h /= self.param.h0
+            
+            self.s /= self.param.s0
+            self.Qin /= self.param.Q0
+            
+            self.hL /= self.param.H0
+            self.VL /= self.param.VL0
+            self.NL /= self.param.N0
+    
+            self.hbasin /= self.param.H0
+            self.Vbasin /= self.param.VL0
+            
+            self.H /= self.param.H0
 
     def redimensionalize(self):
 
-        self.dimensional = 'yes' # flag to keep track of whether or not the variables have been non-dimensionalized
+        if self.dimensional == 'no':        
+
+            self.dimensional = 'yes' # flag to keep track of whether or not the variables have been non-dimensionalized
+            
+            self.S *= self.param.S0
+            self.N *= self.param.N0
+            self.Q *= self.param.Q0
+            self.M *= self.param.M0
+            self.psi *= self.param.psi0
+            self.h *= self.param.h0
+            
+            self.s *= self.param.s0
+            self.Qin *= self.param.Q0
+            
+            self.hL *= self.param.H0
+            self.VL *= self.param.VL0
+            self.NL *= self.param.N0
         
-        self.S *= self.param.S0
-        self.N *= self.param.N0
-        self.Q *= self.param.Q0
-        self.M *= self.param.M0
-        self.psi *= self.param.psi0
-        self.h *= self.param.h0
+            self.hbasin *= self.param.H0
+            self.Vbasin *= self.param.VL0
         
-        self.s *= self.param.s0
-        self.Qin *= self.param.Q0
-        
-        self.hL *= self.param.H0
-        self.VL *= self.param.VL0
-        self.NL *= self.param.N0
-    
-        self.hbasin *= self.param.H0
-        self.Vbasin *= self.param.VL0
-    
-        self.H *= self.param.H0
+            self.H *= self.param.H0
     
 
     def fullyImplicit(self, method='hybr'):
@@ -297,6 +302,7 @@ class jokulhlaup:
         
         rhs = self.param.epsilon*(self.param.r-1)*np.abs(self.Q)**3/self.S**(8/3) + self.param.epsilon*self.S*self.N**3 + self.M
         
+
         resQ = np.matmul(D,self.Q) - rhs
         
         return(resQ)
@@ -334,14 +340,28 @@ class jokulhlaup:
     
     
     
+    def initialize(self, method='hybr'):
+    
+        self.nondimensionalize()
+        
+        QN = np.concatenate((self.Q, self.N))
+        
+        if method == 'hybr':
+            result = root(self.__solve_explicit, QN, method=method, options={'maxfev':int(1e6)})#, 'xtol':1e-12})
+        
+        elif method == 'lm':
+            result = root(self.__solve_explicit, QN, method=method, options={'maxiter':int(1e6)})#, 'xtol':1e-12})
+    
+
+        self.Q = result.x[:len(self.s)]
+        self.N = result.x[len(self.s):]
     
     
     
     
     def explicit(self, method='hybr'):
             
-            if self.dimensional=='yes':
-                self.nondimensionalize()
+            self.nondimensionalize()
             
             #update the R channel cross-sectional area
             rhs = abs(self.Q**3) / (self.S**(8/3)) - self.S * self.N**3 # no need to store this
@@ -362,17 +382,19 @@ class jokulhlaup:
                 sys.exit(1)
 
             
+            # QN = self.Q
+            QN = np.concatenate((self.Q, self.N))
             
-            # QN = np.concatenate((self.Q, self.N))
+            if method == 'hybr':
+                result = root(self.__solve_explicit, QN, method=method, options={'maxfev':int(1e6)})#, 'xtol':1e-12})
             
-            # if method == 'hybr':
-            #     result = root(self.__solve_explicit, QN, method=method, options={'maxfev':int(1e6)})#, 'xtol':1e-12})
-            
-            # elif method == 'lm':
-            #     result = root(self.__solve_explicit, QN, method=method, options={'maxiter':int(1e6)})#, 'xtol':1e-12})
+            elif method == 'lm':
+                result = root(self.__solve_explicit, QN, method=method, options={'maxiter':int(1e6)})#, 'xtol':1e-12})
         
-            # self.Q = result.x[:len(self.s)]
-            # self.N = result.x[len(self.s):]
+            
+            #self.Q = result.x
+            self.Q = result.x[:len(self.s)]
+            self.N = result.x[len(self.s):]
         
             
     def __solve_explicit(self, QN):    
@@ -384,6 +406,10 @@ class jokulhlaup:
         resN = self.__calcN()
         
         res = np.concatenate((resQ, resN))
+        
+        # self.Q = QN
+        # res = self.__calcQ()
+        
         return(res)
     
     
